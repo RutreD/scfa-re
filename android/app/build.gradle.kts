@@ -12,6 +12,7 @@ plugins {
 val repoRoot: File = rootDir.parentFile
 val scfaAbi: String = providers.gradleProperty("scfaAbi").get()
 val scfaBuildDir: File = repoRoot.resolve(providers.gradleProperty("scfaBuildDir").get())
+val scfaAppIdSuffix: String = providers.gradleProperty("scfaAppIdSuffix").orNull.orEmpty()
 
 // The RELEASE of a row of cmake/settings/tools.cmake, which has every version of the project.
 fun releaseOf(tool: String): String =
@@ -43,6 +44,11 @@ android {
 
     defaultConfig {
         applicationId = "dev.draiget.scfare"
+        if (scfaAppIdSuffix.isNotEmpty()) {
+            applicationIdSuffix = scfaAppIdSuffix
+        }
+        manifestPlaceholders["appLabel"] =
+            providers.gradleProperty("scfaAppLabel").orNull?.takeIf { it.isNotEmpty() } ?: "@string/app_name"
         // The libraries are built for an older API level (ANDROID oldest-bionic), which runs there.
         minSdk = releaseOf("ANDROID oldest-android").toInt()
         targetSdk = releaseOf("ANDROID sdk").toInt()
@@ -58,7 +64,7 @@ android {
     // SCFA_ANDROID_KEYSTORE names the key a release is signed with; without it, the debug key of this computer
     // (~/.android/debug.keystore, made by the build where there is none), which an installed app of another key
     // can't be updated with.
-    val releaseKeystore: String? = System.getenv("SCFA_ANDROID_KEYSTORE")
+    val releaseKeystore: String? = System.getenv("SCFA_ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
     signingConfigs {
         if (releaseKeystore != null) {
             create("scfa") {
@@ -84,6 +90,10 @@ android {
 
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative"))
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets"))
+    if (scfaAppIdSuffix.isNotEmpty()) {
+        sourceSets["release"].res.srcDir(layout.buildDirectory.dir("forkRes"))
+        sourceSets["debug"].res.srcDir(layout.buildDirectory.dir("forkRes"))
+    }
     // SDLActivity checks at its start that its Java half is the native half's release.
     sourceSets["main"].java.srcDir(repoRoot.resolve("dependencies/SDL3/android-project/app/src/main/java"))
     // The map generator starts the JVM launcher installed by Android, from nativeLibraryDir.
@@ -156,6 +166,27 @@ val stageMapJava by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("scfaAssets/map-java"))
 }
 
+val stageForkShortcuts by tasks.registering {
+    val src = file("src/main/res/xml/shortcuts.xml")
+    val dst = layout.buildDirectory.file("forkRes/xml/shortcuts.xml")
+    inputs.file(src)
+    inputs.property("suffix", scfaAppIdSuffix)
+    outputs.file(dst)
+    doLast {
+        val out = dst.get().asFile
+        out.parentFile.mkdirs()
+        out.writeText(
+            src.readText().replace(
+                "android:targetPackage=\"dev.draiget.scfare\"",
+                "android:targetPackage=\"dev.draiget.scfare$scfaAppIdSuffix\""
+            )
+        )
+    }
+}
+
 tasks.named("preBuild") {
     dependsOn(stageScfaNative, stageScfaAssets, stageMapJava)
+    if (scfaAppIdSuffix.isNotEmpty()) {
+        dependsOn(stageForkShortcuts)
+    }
 }
