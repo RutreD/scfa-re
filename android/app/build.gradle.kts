@@ -43,6 +43,11 @@ android {
 
     defaultConfig {
         applicationId = "dev.draiget.scfare"
+        providers.gradleProperty("scfaAppIdSuffix").orNull?.takeIf { it.isNotEmpty() }?.let {
+            applicationIdSuffix = it
+        }
+        manifestPlaceholders["appLabel"] =
+            providers.gradleProperty("scfaAppLabel").orNull?.takeIf { it.isNotEmpty() } ?: "@string/app_name"
         // The libraries are built for an older API level (ANDROID oldest-bionic), which runs there.
         minSdk = releaseOf("ANDROID oldest-android").toInt()
         targetSdk = releaseOf("ANDROID sdk").toInt()
@@ -58,7 +63,7 @@ android {
     // SCFA_ANDROID_KEYSTORE names the key a release is signed with; without it, the debug key of this computer
     // (~/.android/debug.keystore, made by the build where there is none), which an installed app of another key
     // can't be updated with.
-    val releaseKeystore: String? = System.getenv("SCFA_ANDROID_KEYSTORE")
+    val releaseKeystore: String? = System.getenv("SCFA_ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
     signingConfigs {
         if (releaseKeystore != null) {
             create("scfa") {
