@@ -63,25 +63,60 @@ do
     end
 
     function CreateDialog(over, exitBehavior)
+        if over then
+            local ok, opened = pcall(function()
+                local GameMenu = import('/scfa/modules/lua/ui/game/gamemenu.lua')
+                if not GameMenu.OwnOptions() then
+                    return false
+                end
+                local profileOk, Profile = pcall(import, '/lua/ui/dialogs/profile.lua')
+                local fromProfile = profileOk and Profile and Profile.ScfaIsOpen and Profile.ScfaIsOpen() or false
+                return GameMenu.OpenOptions(nil, { onClose = exitBehavior, noProfile = fromProfile }) and true or false
+            end)
+            if ok and opened then
+                return
+            end
+        end
         local UIUtil = import('/lua/ui/uiutil.lua')
         local OptionsLogic = import('/lua/options/optionslogic.lua')
+        local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
         local baseModal = UIUtil.MakeInputModal
         local baseSetRestart = OptionsLogic.SetSummonRestartDialogCallback
         local modal = nil
-        UIUtil.MakeInputModal = function(control, onEnter, onEscape)
-            modal = modal or control
-            return baseModal(control, onEnter, onEscape)
+        local function Build()
+            UIUtil.MakeInputModal = function(control, onEnter, onEscape)
+                modal = modal or control
+                return baseModal(control, onEnter, onEscape)
+            end
+            OptionsLogic.SetSummonRestartDialogCallback = function(question)
+                return baseSetRestart(question and RestartQuestion(question) or question)
+            end
+            local made, why = pcall(baseCreateDialog, over, exitBehavior)
+            UIUtil.MakeInputModal = baseModal
+            OptionsLogic.SetSummonRestartDialogCallback = baseSetRestart
+            if not made then
+                error(why, 0)
+            end
+            return modal
         end
-        OptionsLogic.SetSummonRestartDialogCallback = function(question)
-            return baseSetRestart(question and RestartQuestion(question) or question)
-        end
-        local made, why = pcall(baseCreateDialog, over, exitBehavior)
-        UIUtil.MakeInputModal = baseModal
-        OptionsLogic.SetSummonRestartDialogCallback = baseSetRestart
-        if not made then
-            error(why, 0)
+        if UiScale and UiScale.Fitted then
+            UiScale.Fitted(780, 620, Build)
+        else
+            Build()
         end
         if modal then
+            if rawget(modal, 'KeptScale') then
+                modal:ApplyFunction(function(child)
+                    if child ~= modal and rawget(child, 'tabData') and child.OnClick then
+                        local origOnClick = child.OnClick
+                        child.OnClick = function(self, modifiers)
+                            UiScale.AddFitted(modal, function()
+                                origOnClick(self, modifiers)
+                            end)
+                        end
+                    end
+                end)
+            end
             local baseOnDestroy = modal.OnDestroy
             modal.OnDestroy = function(self)
                 Closed()

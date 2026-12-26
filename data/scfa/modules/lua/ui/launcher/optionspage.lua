@@ -397,11 +397,11 @@ function Build(launcher, page)
     if sharing then
         table.insert(tabs, { 'phone', T('Share to phone') })
     end
-    if not launcher.only then
+    if not launcher.only and not launcher.noProfile then
         table.insert(tabs, { 'profile', T('Profile') })
     end
     -- The tab last shown, while it still exists (Menu Settings is there only when its options are).
-    local known = lastTab == 'keys' or lastTab == 'profile' or (lastTab == 'phone' and sharing) or
+    local known = lastTab == 'keys' or (lastTab == 'profile' and not launcher.noProfile) or (lastTab == 'phone' and sharing) or
         (lastTab and view.data[lastTab] ~= nil)
     view.tab = launcher.only or known and lastTab or view.sections[1] or 'profile'
     view.tabs = Widgets.Tabs(page, tabs, function(key)

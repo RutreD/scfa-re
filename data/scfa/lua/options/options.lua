@@ -1092,7 +1092,7 @@ do
                                 title = "Pre-game menu scale",
                                 key = 'menu_scale',
                                 type = 'toggle',
-                                default = 1,
+                                default = UiScale.DefaultMenuScale and UiScale.DefaultMenuScale() or 1,
                                 set = UiScale.OnMenuChosen,
                                 custom = { states = item.custom.states },
                             })

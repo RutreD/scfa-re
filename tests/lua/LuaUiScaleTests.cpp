@@ -81,6 +81,16 @@ namespace
       return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
+    /** The Lua file at `path` from the hook folder (data/scfa/lua). */
+    static std::string HookTextOf(
+      const std::string& path
+    )
+    {
+      std::ifstream in(SCFA_HOOK_LUA_DIR + path, std::ios::binary);
+      EXPECT_TRUE(in.good()) << path;
+      return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    }
+
     /** Loads the module anew, as the game's start does. */
     void Start()
     {
@@ -514,5 +524,147 @@ namespace
     EXPECT_TRUE(Bool("return CanRebuildMenus()"));
     EXPECT_TRUE(Bool("return RebuildMenus()"));
     EXPECT_EQ(Num("return launcherRebuilds"), 1.0);
+  }
+
+  TEST_F(
+    LuaUiScale,
+    DefaultMenuScaleAndSeedNewProfileFollowDisplay
+  )
+  {
+    EXPECT_EQ(Num("return DefaultMenuScale()"), 1.0);
+    Run(kPhone);
+    Start();
+    EXPECT_EQ(Num("return DefaultMenuScale()"), 3.0);
+    Run("options = { ui_scale = 1, menu_scale = 1, ui_scale_auto = false }");
+    Run("SeedNewProfile()");
+    EXPECT_EQ(Num("return options.menu_scale"), 3.0);
+    EXPECT_EQ(Num("return options.ui_scale"), 1.75);
+    EXPECT_TRUE(Bool("return options.ui_scale_auto"));
+  }
+
+  TEST_F(
+    LuaUiScale,
+    PrefsHookSeedsFreshlyCreatedProfileForDisplay
+  )
+  {
+    Run(kPhone);
+    Start();
+    Run(R"(
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/uiscale.lua' then
+          return { SeedNewProfile = SeedNewProfile }
+        end
+        return baseImport(path)
+      end
+      function WARN(msg) error(msg) end
+      function CreateProfile(name)
+        options = { ui_scale = 1, menu_scale = 1, ui_scale_auto = false }
+        return true
+      end
+    )");
+    Run(HookTextOf("/user/prefs.lua"));
+    EXPECT_TRUE(Bool("return CreateProfile('Second')"));
+    EXPECT_EQ(Num("return options.menu_scale"), 3.0);
+    EXPECT_EQ(Num("return options.ui_scale"), 1.75);
+    EXPECT_TRUE(Bool("return options.ui_scale_auto"));
+  }
+
+  TEST_F(
+    LuaUiScale,
+    OptionsHookRoutesToGameMenuWhenOwnOptionsIsTrueAndFitsClassicFallback
+  )
+  {
+    Run(R"(
+      ownOptions = true
+      profileOpen = true
+      openedTab, openedOpts = 'unset', nil
+      fittedArgs = nil
+      classicBuilt = false
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/game/gamemenu.lua' then
+          return {
+            OwnOptions = function() return ownOptions end,
+            OpenOptions = function(tab, opts)
+              openedTab = tab
+              openedOpts = opts
+              return {}
+            end,
+          }
+        elseif path == '/lua/ui/dialogs/profile.lua' then
+          return { ScfaIsOpen = function() return profileOpen end }
+        elseif path == '/scfa/modules/lua/ui/uiscale.lua' then
+          return {
+            Fitted = function(w, h, build)
+              fittedArgs = { w = w, h = h }
+              return build()
+            end,
+            AddFitted = function(_, fn) fn() end,
+          }
+        elseif path == '/lua/ui/uiutil.lua' then
+          return { MakeInputModal = function(c) return c end }
+        elseif path == '/lua/options/optionslogic.lua' then
+          return { SetSummonRestartDialogCallback = function() end }
+        end
+        return baseImport(path)
+      end
+      function WARN(msg) error(msg) end
+      function CreateDialog(over, exitBehavior)
+        classicBuilt = true
+        local modal = { OnDestroy = nil }
+        import('/lua/ui/uiutil.lua').MakeInputModal(modal)
+      end
+    )");
+    Run(HookTextOf("/ui/dialogs/options.lua"));
+    Run("closed = false CreateDialog({}, function() closed = true end)");
+    EXPECT_FALSE(Bool("return classicBuilt"));
+    EXPECT_TRUE(Bool("return openedTab == nil and openedOpts ~= nil and openedOpts.noProfile == true"));
+    Run("openedOpts.onClose()");
+    EXPECT_TRUE(Bool("return closed"));
+
+    Run("ownOptions = false classicBuilt = false fittedArgs = nil CreateDialog({}, nil)");
+    EXPECT_TRUE(Bool("return classicBuilt"));
+    EXPECT_EQ(Num("return fittedArgs.w"), 780.0);
+    EXPECT_EQ(Num("return fittedArgs.h"), 620.0);
+  }
+
+  TEST_F(
+    LuaUiScale,
+    ProfileHookFitsDialogAndTracksOpenState
+  )
+  {
+    Run(R"(
+      fittedArgs = nil
+      local baseImport = import
+      function import(path)
+        if path == '/scfa/modules/lua/ui/uiscale.lua' then
+          return {
+            Fitted = function(w, h, build)
+              fittedArgs = { w = w, h = h }
+              return build()
+            end,
+          }
+        elseif path == '/lua/ui/uiutil.lua' then
+          return { MakeInputModal = function(c) return c end }
+        end
+        return baseImport(path)
+      end
+      function CreateDialog(exitBehavior)
+        return { OnDestroy = nil }
+      end
+      function CreationDialog(parent, cb)
+        local bg = {}
+        import('/lua/ui/uiutil.lua').MakeInputModal(bg)
+      end
+    )");
+    Run(HookTextOf("/ui/dialogs/profile.lua"));
+    EXPECT_FALSE(Bool("return ScfaIsOpen()"));
+    Run("dlg = CreateDialog(nil)");
+    EXPECT_EQ(Num("return fittedArgs.w"), 640.0);
+    EXPECT_EQ(Num("return fittedArgs.h"), 480.0);
+    EXPECT_TRUE(Bool("return ScfaIsOpen()"));
+    Run("dlg:OnDestroy() dlg:OnDestroy()");
+    EXPECT_FALSE(Bool("return ScfaIsOpen()"));
   }
 } // namespace

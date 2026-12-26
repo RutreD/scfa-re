@@ -209,6 +209,12 @@ local function ScreenScale(gameScale)
     return scale, text > 0 and math.min(text / scale, 1.5) or 1
 end
 
+--- The default `menu_scale` for this display (used for option defaults and freshly created profiles).
+function DefaultMenuScale()
+    local display = DisplayScale()
+    return display and Nearest(display) or 1
+end
+
 --- Seed a profile once from its current scale, before the options screen fills in
 --- defaults: at startup, and when a first start has made its profile (launcher.lua).
 --- Game and menu choices are independent afterwards.
@@ -225,6 +231,22 @@ function Seed()
     end
     if options.menu_scale == nil then
         SetOption('menu_scale', MenuScale())
+    end
+end
+
+--- Seeds a freshly created profile for the current display: overrides desktop option defaults (100 %) that
+--- Prefs.CreateProfile's GetCurrent() may have written, so phones and HiDPI displays keep their scale.
+function SeedNewProfile()
+    if not Prefs.GetCurrentProfile() then
+        return
+    end
+    SetOption('ui_scale_auto', true)
+    local display = DisplayScale()
+    if display then
+        SetOption('ui_scale', MatchScale(display))
+        SetOption('menu_scale', Nearest(display))
+    elseif Options().menu_scale == nil then
+        SetOption('menu_scale', 1)
     end
 end
 
