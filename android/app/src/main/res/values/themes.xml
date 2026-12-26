@@ -40,4 +40,33 @@
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:minHeight">44dp</item>
     </style>
+
+    <style name="Setup.Section" parent="">
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.2</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/accent</item>
+    </style>
+
+    <style name="Setup.Input" parent="">
+        <item name="android:background">@drawable/input_box</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textColorHint">@color/subtle</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:minHeight">40dp</item>
+    </style>
+
+    <style name="Setup.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
 </resources>

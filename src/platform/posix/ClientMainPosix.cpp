@@ -152,11 +152,15 @@ int main(
   __argc = argc - 1;
   __argv = argv + 1;
   platform::posix::SetExecutablePath(__argv[0]);
-  // The user's folders, which the engine finds under HOME (platform/posix/Win32Shim.cpp): the app's folder on the
-  // shared storage, where the player can reach them, else its private one; temporary files in its cache. Set here,
-  // not by the app's Java: an emulator's ARM translation keeps an environment of its own for the library.
+  // The user's folders, which the engine finds under HOME (platform/posix/Win32Shim.cpp): the shared folder the player
+  // chose in the setup page (SCFA_ANDROID_HOME, set by GameActivity), else the app's folder on the shared storage, else
+  // its private one; temporary files in its cache. Set here, not by the app's Java: an emulator's ARM translation keeps
+  // an environment of its own for the library.
+  const char* const chosen = std::getenv("SCFA_ANDROID_HOME");
   const char* const shared = SDL_GetAndroidExternalStoragePath();
-  const char* const home = shared != nullptr ? shared : SDL_GetAndroidInternalStoragePath();
+  const char* const home = (chosen != nullptr && chosen[0] != '\0')
+    ? chosen
+    : (shared != nullptr ? shared : SDL_GetAndroidInternalStoragePath());
   if (home == nullptr) {
     std::fprintf(stderr, "The app has no folder for the player's files: %s\n", SDL_GetError());
     return 1;

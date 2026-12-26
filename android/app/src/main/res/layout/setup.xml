@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The first start's page, in the in-game launcher's look: its bar, here with the app's icon, and the game files in a
-     dialog's panel (launcher.lua's top bar and rail, widgets.lua's Modal). -->
+<!-- Compact two-column landscape setup page in the in-game launcher's look: all options and Play fit on a phone screen. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -16,22 +15,23 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="44dp"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="24dp"
-            android:paddingEnd="24dp">
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
 
             <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:importantForAccessibility="no"
                 android:src="@mipmap/ic_launcher" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:orientation="vertical">
 
                 <TextView
@@ -39,15 +39,27 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/brand"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/engine"
                     android:textColor="@color/accent"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/again"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:maxLines="2"
+                android:text="@string/again"
+                android:textColor="@color/muted"
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -61,206 +73,270 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbarStyle="outsideOverlay">
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="16dp">
+            android:padding="12dp">
 
             <LinearLayout
-                android:layout_width="520dp"
+                android:id="@+id/panel"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:background="@drawable/panel"
-                android:orientation="vertical"
-                android:padding="24dp">
+                android:baselineAligned="false"
+                android:orientation="horizontal"
+                android:padding="16dp">
 
-                <!-- Not aligned by the baseline: the row would be as high as the note's first line and cut its second. -->
+                <!-- Left column: transfer from a computer and where data is stored. -->
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="18dp"
-                    android:baselineAligned="false"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_weight="0.44"
+                    android:orientation="vertical">
 
                     <TextView
-                        style="@style/Setup.Title"
+                        style="@style/Setup.Section"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/game_files"
-                        android:textSize="16sp" />
+                        android:text="@string/from_computer" />
 
-                    <!-- Only on a page that was asked for with the files there already (SetupActivity). Beside the title,
-                         as a line of its own would push Play off a phone's screen. -->
                     <TextView
-                        android:id="@+id/again"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_weight="1"
-                        android:gravity="end"
-                        android:text="@string/again"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/from_computer_hint_short"
                         android:textColor="@color/muted"
                         android:textSize="12sp" />
-                </LinearLayout>
-
-                <!-- Both kinds at once from a computer that shares them (PcShare); the rows below show how it goes. -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/from_computer"
-                            android:textColor="@color/text"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/from_computer_hint"
-                            android:textColor="@color/muted"
-                            android:textSize="12sp" />
-                    </LinearLayout>
 
                     <Button
                         android:id="@+id/pc_choose"
                         style="@style/Setup.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/from_computer_button" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="12dp"
+                        android:background="@color/line" />
+
+                    <TextView
+                        style="@style/Setup.Section"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:text="@string/from_computer_button" />
+                        android:text="@string/storage_title" />
+
+                    <TextView
+                        android:id="@+id/storage_path"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="middle"
+                        android:maxLines="2"
+                        android:text="@string/storage_app_folder"
+                        android:textColor="@color/text"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/storage_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/storage_app_folder_hint"
+                        android:textColor="@color/muted"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/storage_choose"
+                            style="@style/Setup.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:text="@string/storage_choose" />
+
+                        <Button
+                            android:id="@+id/storage_reset"
+                            style="@style/Setup.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:text="@string/storage_use_app"
+                            android:visibility="gone" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginBottom="16dp"
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
                     android:background="@color/line" />
 
+                <!-- Right column: Forged Alliance, FAF files, and Play. -->
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="0.56"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Setup.Section"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/required_files" />
 
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                        <TextView
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/fa"
+                                android:textColor="@color/text"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/fa_status"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/muted"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/fa_choose"
+                            style="@style/Setup.Button"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/fa"
-                            android:textColor="@color/text"
-                            android:textSize="14sp" />
+                            android:layout_marginStart="10dp"
+                            android:minHeight="36dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/choose_short" />
 
-                        <TextView
-                            android:id="@+id/fa_status"
+                        <Button
+                            android:id="@+id/fa_archive"
+                            style="@style/Setup.Button"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/muted"
-                            android:textSize="12sp" />
+                            android:layout_marginStart="6dp"
+                            android:minHeight="36dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/choose_archive_short" />
                     </LinearLayout>
 
-                    <Button
-                        android:id="@+id/fa_choose"
-                        style="@style/Setup.Button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:text="@string/choose" />
-
-                    <Button
-                        android:id="@+id/fa_archive"
-                        style="@style/Setup.Button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/choose_archive" />
-                </LinearLayout>
-
-                <ProgressBar
-                    android:id="@+id/fa_progress"
-                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="10dp"
-                    android:indeterminateTint="@color/accent"
-                    android:max="1000"
-                    android:progressDrawable="@drawable/progress"
-                    android:visibility="invisible" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    <ProgressBar
+                        android:id="@+id/fa_progress"
+                        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="3dp"
+                        android:layout_marginTop="6dp"
+                        android:indeterminateTint="@color/accent"
+                        android:max="1000"
+                        android:progressDrawable="@drawable/progress"
+                        android:visibility="invisible" />
 
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                        <TextView
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/faf"
+                                android:textColor="@color/text"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/faf_status"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/muted"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/faf_download"
+                            style="@style/Setup.Button"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/faf"
-                            android:textColor="@color/text"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/faf_status"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textColor="@color/muted"
-                            android:textSize="12sp" />
+                            android:layout_marginStart="10dp"
+                            android:minHeight="36dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/download" />
                     </LinearLayout>
 
+                    <ProgressBar
+                        android:id="@+id/faf_progress"
+                        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="3dp"
+                        android:layout_marginTop="6dp"
+                        android:indeterminateTint="@color/accent"
+                        android:max="1000"
+                        android:progressDrawable="@drawable/progress"
+                        android:visibility="invisible" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:minHeight="10dp" />
+
                     <Button
-                        android:id="@+id/faf_download"
-                        style="@style/Setup.Button"
-                        android:layout_width="wrap_content"
+                        android:id="@+id/play"
+                        style="@style/Setup.Button.Primary"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:text="@string/download" />
+                        android:enabled="false"
+                        android:text="@string/play" />
                 </LinearLayout>
-
-                <ProgressBar
-                    android:id="@+id/faf_progress"
-                    style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="10dp"
-                    android:indeterminateTint="@color/accent"
-                    android:max="1000"
-                    android:progressDrawable="@drawable/progress"
-                    android:visibility="invisible" />
-
-                <Button
-                    android:id="@+id/play"
-                    style="@style/Setup.Button.Primary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:enabled="false"
-                    android:text="@string/play" />
             </LinearLayout>
         </FrameLayout>
     </ScrollView>

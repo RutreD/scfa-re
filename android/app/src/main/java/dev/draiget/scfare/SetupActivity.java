@@ -2,18 +2,27 @@ package dev.draiget.scfare;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.SystemClock;
-import android.text.InputFilter;
-import android.text.InputType;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.format.Formatter;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -21,11 +30,14 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -41,12 +53,18 @@ public class SetupActivity extends Activity {
     /** The action of an intent that asks for the page although the game files are there (GameFilesActivity). */
     static final String ACTION_GAME_FILES = "dev.draiget.scfare.GAME_FILES";
 
-    /** The pickers' answers: Forged Alliance's folder, or an archive of it. */
+    /** The pickers' answers: Forged Alliance's folder, an archive of it, or a shared data folder. */
     private static final int CHOSE_FOLDER = 0;
     private static final int CHOSE_ARCHIVE = 1;
+    private static final int CHOSE_STORAGE = 2;
 
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private boolean busy;
+    private boolean pendingStoragePick;
+    private boolean reopenComputerAfterStoragePick;
+    private String lastStoragePath;
+    private boolean lastStorageAccessible;
+    private boolean storageStateInitialized;
     private static int pages;
 
     static boolean open() {
@@ -71,7 +89,6 @@ public class SetupActivity extends Activity {
         }
         setContentView(R.layout.setup);
         clearOfSystemBars();
-        findViewById(R.id.again).setVisibility(again ? View.VISIBLE : View.GONE);
         button(GameFiles.Kind.FA).setOnClickListener(
             view -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), CHOSE_FOLDER));
         // Any file: phones name archives' types in many ways, and libscfa_import says what it can't read.
@@ -79,17 +96,31 @@ public class SetupActivity extends Activity {
             new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CHOSE_ARCHIVE));
         button(GameFiles.Kind.FAF).setOnClickListener(view -> download());
         findViewById(R.id.pc_choose).setOnClickListener(view -> askComputer());
-        for (GameFiles.Kind kind : GameFiles.Kind.values()) {
-            boolean ready = GameFiles.ready(this, kind);
-            say(kind, getText(ready ? R.string.ready : hint(kind)), ready ? R.color.good : R.color.muted);
-        }
+        findViewById(R.id.storage_choose).setOnClickListener(view -> {
+            if (busy) {
+                return;
+            }
+            if (GameFiles.isCustomHome(this) && !GameFiles.hasAllFilesAccess()) {
+                askAllFilesAccess(false);
+            } else {
+                chooseStorageFolder();
+            }
+        });
+        findViewById(R.id.storage_reset).setOnClickListener(view -> {
+            if (busy) {
+                return;
+            }
+            GameFiles.setCustomHome(this, null);
+            PcShare.Unfinished.forget(this);
+            refreshStorageAndStatuses();
+        });
         findViewById(R.id.play).setOnClickListener(view -> {
             view.setEnabled(false); // once: a second tap would start the game again
             play();
         });
-        update();
+        refreshStorageAndStatuses();
         offerLink(getIntent());
-        if (PcShare.Unfinished.get(this) != null) {
+        if (PcShare.Unfinished.get(this) != null && GameFiles.storageAccessible(this)) {
             askComputer(); // whether to go on with it
         }
     }
@@ -119,10 +150,21 @@ public class SetupActivity extends Activity {
     private void clearOfSystemBars() {
         View bar = findViewById(R.id.bar);
         View page = findViewById(R.id.page);
+        View panel = findViewById(R.id.panel);
         findViewById(android.R.id.content).setOnApplyWindowInsetsListener((view, insets) -> {
             Insets clear = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             bar.setPadding(clear.left, clear.top, clear.right, 0);
             page.setPadding(clear.left, 0, clear.right, clear.bottom);
+            int width = view.getWidth() > 0 ? view.getWidth() : getResources().getDisplayMetrics().widthPixels;
+            int available = width - clear.left - clear.right;
+            if (available > dp(48) && panel != null) {
+                int target = Math.min(available - dp(24), dp(860));
+                ViewGroup.LayoutParams params = panel.getLayoutParams();
+                if (params != null && params.width != target) {
+                    params.width = target;
+                    panel.setLayoutParams(params);
+                }
+            }
             return WindowInsets.CONSUMED;
         });
     }
@@ -131,6 +173,41 @@ public class SetupActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         Uri chosen = data != null ? data.getData() : null;
+        if (requestCode == CHOSE_STORAGE) {
+            if (busy || resultCode != RESULT_OK || chosen == null) {
+                reopenComputerAfterStoragePick = false;
+                return;
+            }
+            File folder = GameFiles.resolveSharedFolder(chosen, Environment.getExternalStorageDirectory(),
+                new File("/storage"));
+            if (folder == null) {
+                Toast.makeText(this, R.string.storage_bad_folder, Toast.LENGTH_LONG).show();
+                reopenComputerAfterStoragePick = false;
+                return;
+            }
+            try {
+                GameFiles.makeFolder(folder);
+                File probe = new File(folder, ".scfa_write_check");
+                try (FileOutputStream out = new FileOutputStream(probe)) {
+                    out.write(0);
+                } finally {
+                    probe.delete();
+                }
+            } catch (IOException | SecurityException e) {
+                Toast.makeText(this, getString(R.string.storage_not_writable, folder.getPath()), Toast.LENGTH_LONG)
+                    .show();
+                reopenComputerAfterStoragePick = false;
+                return;
+            }
+            GameFiles.setCustomHome(this, folder.getPath());
+            PcShare.Unfinished.forget(this);
+            refreshStorageAndStatuses();
+            if (reopenComputerAfterStoragePick) {
+                reopenComputerAfterStoragePick = false;
+                askComputer();
+            }
+            return;
+        }
         // A second picker opened by a quick second tap answers while the first one's copy runs.
         if (busy || resultCode != RESULT_OK || chosen == null) {
             return;
@@ -142,6 +219,80 @@ public class SetupActivity extends Activity {
             run(GameFiles.Kind.FA, R.string.copying, R.string.copy_failed,
                 progress -> GameFiles.copy(this, chosen, progress, cancelled), null);
         }
+    }
+
+    private void chooseStorageFolder() {
+        if (GameFiles.hasAllFilesAccess()) {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), CHOSE_STORAGE);
+        } else {
+            askAllFilesAccess(true);
+        }
+    }
+
+    private void askAllFilesAccess(boolean pickAfter) {
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.storage_permission_title)
+            .setMessage(R.string.storage_permission_message)
+            .setPositiveButton(R.string.storage_open_settings, (shown, which) -> {
+                pendingStoragePick = pickAfter;
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+                } catch (ActivityNotFoundException e) {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                }
+            })
+            .setNegativeButton(android.R.string.cancel, (shown, which) -> {
+                pendingStoragePick = false;
+                reopenComputerAfterStoragePick = false;
+            })
+            .setOnCancelListener(shown -> {
+                pendingStoragePick = false;
+                reopenComputerAfterStoragePick = false;
+            })
+            .show();
+    }
+
+    private void refreshStorageAndStatuses() {
+        TextView pathView = findViewById(R.id.storage_path);
+        if (pathView == null) {
+            return;
+        }
+        String custom = GameFiles.customHome(this);
+        TextView noteView = findViewById(R.id.storage_note);
+        Button chooseButton = findViewById(R.id.storage_choose);
+        View resetButton = findViewById(R.id.storage_reset);
+        if (custom == null) {
+            pathView.setText(R.string.storage_app_folder);
+            noteView.setText(R.string.storage_app_folder_hint);
+            noteView.setTextColor(getColor(R.color.muted));
+            chooseButton.setText(R.string.storage_choose);
+            resetButton.setVisibility(View.GONE);
+        } else if (GameFiles.hasAllFilesAccess()) {
+            pathView.setText(custom);
+            noteView.setText(R.string.storage_shared_hint);
+            noteView.setTextColor(getColor(R.color.good));
+            chooseButton.setText(R.string.storage_choose);
+            resetButton.setVisibility(View.VISIBLE);
+        } else {
+            pathView.setText(custom);
+            noteView.setText(R.string.storage_permission_needed);
+            noteView.setTextColor(getColor(R.color.bad));
+            chooseButton.setText(R.string.storage_grant_access);
+            resetButton.setVisibility(View.VISIBLE);
+        }
+        lastStoragePath = custom;
+        lastStorageAccessible = GameFiles.hasAllFilesAccess();
+        storageStateInitialized = true;
+        GameFiles.finishImports(this);
+        findViewById(R.id.again).setVisibility(ready() ? View.VISIBLE : View.GONE);
+        if (!busy) {
+            for (GameFiles.Kind kind : GameFiles.Kind.values()) {
+                boolean ready = GameFiles.ready(this, kind);
+                say(kind, getText(ready ? R.string.ready : hint(kind)), ready ? R.color.good : R.color.muted);
+            }
+        }
+        update();
     }
 
     /** FAF's newest game files, from FAF's servers. */
@@ -174,51 +325,74 @@ public class SetupActivity extends Activity {
      * computer is filled in: one tap goes on with it.
      */
     private void askComputer() {
-        if (busy) {
+        if (busy || !GameFiles.storageAccessible(this)) {
             return;
         }
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(8), dp(24), 0);
-        TextView looking = new TextView(this);
-        looking.setText(R.string.share_looking);
-        looking.setTextColor(getColor(R.color.muted));
-        box.addView(looking);
-        LinearLayout found = new LinearLayout(this);
-        found.setOrientation(LinearLayout.VERTICAL);
-        box.addView(found);
-        EditText address = new EditText(this);
-        address.setHint(R.string.share_address);
-        address.setSingleLine();
-        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        box.addView(address);
-        EditText pin = new EditText(this);
-        pin.setHint(R.string.share_pin);
-        pin.setSingleLine();
-        pin.setInputType(InputType.TYPE_CLASS_NUMBER);
-        pin.setFilters(new InputFilter[] {new InputFilter.LengthFilter(6)});
-        box.addView(pin);
+        Dialog dialog = new Dialog(this, R.style.Setup_Dialog);
+        dialog.setContentView(R.layout.dialog_computer);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(740));
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        TextView destination = dialog.findViewById(R.id.share_destination);
+        String custom = GameFiles.customHome(this);
+        destination.setText(getString(R.string.share_destination,
+            custom != null ? custom : getString(R.string.storage_app_folder)));
+        dialog.findViewById(R.id.share_change_storage).setOnClickListener(view -> {
+            dialog.dismiss();
+            reopenComputerAfterStoragePick = true;
+            chooseStorageFolder();
+        });
+
+        TextView looking = dialog.findViewById(R.id.share_looking);
+        LinearLayout found = dialog.findViewById(R.id.share_found);
+        EditText address = dialog.findViewById(R.id.share_address);
+        EditText pin = dialog.findViewById(R.id.share_pin);
+        TextView problem = dialog.findViewById(R.id.share_problem);
+        Button cancel = dialog.findViewById(R.id.share_cancel);
+        Button takeMods = dialog.findViewById(R.id.share_take_mods);
+        Button takeFiles = dialog.findViewById(R.id.share_take);
+
         PcShare.Unfinished unfinished = PcShare.Unfinished.get(this);
         if (unfinished != null) {
             address.setText(unfinished.host + ":" + unfinished.port);
             pin.setText(unfinished.pin);
         }
-        TextView problem = new TextView(this);
-        problem.setTextColor(getColor(R.color.bad));
-        problem.setVisibility(View.GONE);
-        box.addView(problem);
+        boolean[] manualAddress = {unfinished != null};
+        boolean[] settingAddress = {false};
+        String[] autoFilled = {null};
+        address.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-            .setTitle(R.string.share_title)
-            .setView(box)
-            .setPositiveButton(R.string.share_take, null)
-            .setNegativeButton(android.R.string.cancel, (shown, button) -> PcShare.Unfinished.forget(this));
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!settingAddress[0]) {
+                    manualAddress[0] = true;
+                    highlightSelected(found, s.toString().trim());
+                }
+            }
+        });
+
         if (ready()) {
-            builder.setNeutralButton(R.string.share_take_mods, null);
+            takeMods.setVisibility(View.VISIBLE);
         }
-        AlertDialog dialog = builder.create();
-        PcShare.Finder finder = new PcShare.Finder(this, pcs -> runOnUiThread(() -> list(found, pcs, address, pin)));
+        PcShare.Finder finder = new PcShare.Finder(this, pcs -> runOnUiThread(() -> {
+            if (!dialog.isShowing() || isFinishing() || isDestroyed()) {
+                return;
+            }
+            list(found, looking, pcs, address, pin, problem, manualAddress, settingAddress, autoFilled);
+        }));
         dialog.setOnDismissListener(shown -> finder.close());
+        cancel.setOnClickListener(view -> {
+            PcShare.Unfinished.forget(this);
+            dialog.dismiss();
+        });
         View.OnClickListener take = view -> {
             String where = address.getText().toString().trim();
             int colon = where.lastIndexOf(':');
@@ -233,7 +407,7 @@ public class SetupActivity extends Activity {
                 problem.setVisibility(View.VISIBLE);
             } else {
                 dialog.dismiss();
-                if (view == dialog.getButton(AlertDialog.BUTTON_NEUTRAL)) {
+                if (view == takeMods) {
                     receiveMods(host, port, code);
                 } else {
                     // A stopped transfer goes on as it began: a link's without the mods it left there.
@@ -241,25 +415,99 @@ public class SetupActivity extends Activity {
                 }
             }
         };
-        dialog.setOnShowListener(shown -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(take);
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(take);
+        takeFiles.setOnClickListener(take);
+        takeMods.setOnClickListener(take);
+        pin.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                take.onClick(takeFiles);
+                return true;
+            }
+            return false;
         });
         dialog.show();
     }
 
-    /** The computers found, a button each that fills in its address; the PIN is still the player's to enter. */
-    private void list(LinearLayout found, List<PcShare.Pc> pcs, EditText address, EditText pin) {
-        found.removeAllViews();
-        for (PcShare.Pc pc : pcs) {
-            Button button = new Button(this);
-            button.setAllCaps(false);
-            button.setText(getString(R.string.share_found, pc.name, pc.host));
-            button.setOnClickListener(view -> {
-                address.setText(pc.host + ":" + pc.port);
+    /** The computers found, a selectable row each that fills in its address and focuses the PIN input. */
+    private void list(LinearLayout found, TextView looking, List<PcShare.Pc> pcs, EditText address, EditText pin,
+                      TextView problem, boolean[] manualAddress, boolean[] settingAddress, String[] autoFilled) {
+        looking.setText(pcs.isEmpty() ? R.string.share_searching : R.string.share_tap_pc);
+        String current = address.getText().toString().trim();
+        if (!manualAddress[0] && (current.isEmpty() || current.equals(autoFilled[0])) && pcs.size() == 1) {
+            PcShare.Pc only = pcs.get(0);
+            String endpoint = only.host + ":" + only.port;
+            autoFilled[0] = endpoint;
+            if (!current.equals(endpoint)) {
+                settingAddress[0] = true;
+                address.setText(endpoint);
+                settingAddress[0] = false;
+                current = endpoint;
                 pin.requestFocus();
+            }
+        }
+        found.removeAllViews();
+        for (int i = 0; i < pcs.size(); i++) {
+            PcShare.Pc pc = pcs.get(i);
+            String endpoint = pc.host + ":" + pc.port;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setBackgroundResource(R.drawable.pc_item);
+            row.setPadding(dp(12), dp(8), dp(12), dp(8));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setTag(pc);
+            row.setSelected(matchesEndpoint(pc, current));
+
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i + 1 < pcs.size()) {
+                params.bottomMargin = dp(6);
+            }
+            row.setLayoutParams(params);
+
+            TextView name = new TextView(this);
+            name.setText(pc.name);
+            name.setTextColor(getColor(R.color.text));
+            name.setTextSize(13);
+            name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            row.addView(name);
+
+            TextView host = new TextView(this);
+            host.setText(endpoint);
+            host.setTextColor(getColor(R.color.muted));
+            host.setTextSize(11);
+            host.setPadding(0, dp(2), 0, 0);
+            row.addView(host);
+
+            row.setOnClickListener(view -> {
+                settingAddress[0] = true;
+                address.setText(endpoint);
+                settingAddress[0] = false;
+                manualAddress[0] = true;
+                highlightSelected(found, endpoint);
+                problem.setVisibility(View.GONE);
+                pin.requestFocus();
+                pin.setSelection(pin.getText().length());
+                pin.post(() -> {
+                    InputMethodManager imm = getSystemService(InputMethodManager.class);
+                    if (imm != null) {
+                        imm.showSoftInput(pin, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                });
             });
-            found.addView(button);
+            found.addView(row);
+        }
+    }
+
+    private static boolean matchesEndpoint(PcShare.Pc pc, String current) {
+        String endpoint = pc.host + ":" + pc.port;
+        return current.equals(endpoint) || (pc.port == PcShare.PORT && current.equals(pc.host));
+    }
+
+    private static void highlightSelected(LinearLayout found, String current) {
+        for (int i = 0; i < found.getChildCount(); i++) {
+            View child = found.getChildAt(i);
+            Object tag = child.getTag();
+            child.setSelected(tag instanceof PcShare.Pc && matchesEndpoint((PcShare.Pc) tag, current));
         }
     }
 
@@ -277,6 +525,10 @@ public class SetupActivity extends Activity {
             return;
         }
         setIntent(new Intent()); // once: not again when the page is made anew
+        if (!GameFiles.storageAccessible(this)) {
+            tell(getString(R.string.storage_permission_needed));
+            return;
+        }
         if (!PcShare.isLocal(pc.host)) {
             new AlertDialog.Builder(this)
                 .setTitle(R.string.share_title)
@@ -464,6 +716,7 @@ public class SetupActivity extends Activity {
             case CANCELLED -> say(kind, getText(hint(kind)), R.color.muted);
         }
         update();
+        findViewById(R.id.again).setVisibility(ready() ? View.VISIBLE : View.GONE);
         if (result.status == GameFiles.Result.Status.OK) {
             if (then != null) {
                 then.run();
@@ -484,6 +737,20 @@ public class SetupActivity extends Activity {
     protected void onResume() {
         super.onResume();
         KeepRunning.entered(this);
+        if (pendingStoragePick) {
+            pendingStoragePick = false;
+            if (GameFiles.hasAllFilesAccess()) {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), CHOSE_STORAGE);
+            } else {
+                reopenComputerAfterStoragePick = false;
+            }
+        }
+        if (!busy && findViewById(R.id.storage_path) != null
+            && (!storageStateInitialized
+                || !Objects.equals(lastStoragePath, GameFiles.customHome(this))
+                || lastStorageAccessible != GameFiles.hasAllFilesAccess())) {
+            refreshStorageAndStatuses();
+        }
     }
 
     @Override
@@ -515,12 +782,15 @@ public class SetupActivity extends Activity {
     }
 
     private void update() {
+        boolean canUseStorage = !busy && GameFiles.storageAccessible(this);
         for (GameFiles.Kind kind : GameFiles.Kind.values()) {
-            button(kind).setEnabled(!busy);
+            button(kind).setEnabled(canUseStorage);
         }
-        findViewById(R.id.fa_archive).setEnabled(!busy);
-        findViewById(R.id.pc_choose).setEnabled(!busy);
-        findViewById(R.id.play).setEnabled(!busy && ready());
+        findViewById(R.id.fa_archive).setEnabled(canUseStorage);
+        findViewById(R.id.pc_choose).setEnabled(canUseStorage);
+        findViewById(R.id.storage_choose).setEnabled(!busy);
+        findViewById(R.id.storage_reset).setEnabled(!busy);
+        findViewById(R.id.play).setEnabled(canUseStorage && ready());
     }
 
     /** Both kinds of game files are on the phone. */
@@ -536,6 +806,7 @@ public class SetupActivity extends Activity {
             } catch (IOException | PackageManager.NameNotFoundException e) {
                 throw new IllegalStateException("the engine's files couldn't be put in place", e);
             }
+            GameFiles.repairFaPathIfNeeded(GameFiles.home(this));
             runOnUiThread(() -> {
                 startActivity(new Intent(this, GameActivity.class));
                 finish();

@@ -22,7 +22,7 @@ import org.libsdl.app.SDLSurface;
 /**
  * The game: SDL's activity running the engine's client (libscfa_client.so, src/platform/posix/ClientMainPosix.cpp) on
  * the game files GameFiles put in place, as tools/release/linux/scfa-launch starts it on Linux. The client sets HOME to
- * the folder GameFiles.home names (SDL_GetAndroidExternalStoragePath, else the private one) itself.
+ * SCFA_ANDROID_HOME (GameFiles.home), falling back to SDL_GetAndroidExternalStoragePath or the private folder.
  */
 public class GameActivity extends SDLActivity {
     // The launcher status query runs on a Binder thread. Publish SDL's state after creation.
@@ -60,6 +60,9 @@ public class GameActivity extends SDLActivity {
         if (id != null) {
             nativeSetenv("SCFA_ANDROID_ID", id);
         }
+        // The folder holding fa/, .faforever/, Documents/ and logs/ (default app external files, or a player-chosen
+        // shared folder that survives reinstalls).
+        nativeSetenv("SCFA_ANDROID_HOME", GameFiles.home(this).getPath());
         // The program path first, which ClientMainPosix.cpp takes as the executable's, then the command line.
         List<String> arguments = new ArrayList<>(List.of(GameFiles.program(this).getPath(), "/init",
             GameFiles.initFile(this).getPath(), "/log", Logs.current(this).getPath()));

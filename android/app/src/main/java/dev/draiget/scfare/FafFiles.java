@@ -121,9 +121,13 @@ final class FafFiles {
      * size FAF publishes comes from the computer; FAF still names the version and the sizes, and gives the init file.
      */
     GameFiles.Result download(Context context, int version, PcShare.Offer pc, GameFiles.Progress progress) {
+        if (!GameFiles.storageAccessible(context)) {
+            return GameFiles.Result.failed(context.getString(R.string.storage_permission_needed));
+        }
         File part = GameFiles.part(GameFiles.faf(context));
         File gamedata = new File(part, "gamedata");
         try {
+            GameFiles.makeFolder(GameFiles.home(context));
             // Files another version's download left are that version's.
             File stamp = new File(part, ".version");
             if (part.isDirectory() && !Integer.toString(version).equals(GameFiles.readTextOrEmpty(stamp))) {

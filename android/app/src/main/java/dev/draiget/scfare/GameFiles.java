@@ -2,10 +2,12 @@ package dev.draiget.scfare;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
 import android.provider.DocumentsContract;
@@ -28,6 +30,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The game's files on the phone, laid out as tools/release/linux/scfa-launch lays them out on Linux. The engine finds
@@ -48,6 +52,9 @@ final class GameFiles {
     /** How far below the chosen folder Forged Alliance's is looked for, and at most how many folders are listed. */
     private static final int SEARCH_DEPTH = 3;
     private static final int SEARCH_FOLDERS = 2000;
+    private static final String STORAGE_PREFS = "storage";
+    private static final String KEY_HOME_PATH = "home_path";
+    private static final Pattern FA_PATH_LINE = Pattern.compile("(?m)^(fa_path\\s*=\\s*)\"((?:\\\\.|[^\"\\\\])*)\"");
 
     // How unpackArchive ended: FaUnpack::End's numbers (src/update/FaArchive.h).
     private static final int UNPACK_DONE = 0;
@@ -113,9 +120,150 @@ final class GameFiles {
 
     private GameFiles() {}
 
-    static File home(Context context) {
+    static File defaultHome(Context context) {
         File external = context.getExternalFilesDir(null);
         return external != null ? external : context.getFilesDir();
+    }
+
+    static String customHome(Context context) {
+        String path = context.getSharedPreferences(STORAGE_PREFS, Context.MODE_PRIVATE).getString(KEY_HOME_PATH, null);
+        return path != null && !path.isEmpty() ? path : null;
+    }
+
+    static boolean isCustomHome(Context context) {
+        return customHome(context) != null;
+    }
+
+    static void setCustomHome(Context context, String path) {
+        SharedPreferences.Editor editor = context.getSharedPreferences(STORAGE_PREFS, Context.MODE_PRIVATE).edit();
+        String trimmed = path != null ? path.trim() : "";
+        if (trimmed.isEmpty()) {
+            editor.remove(KEY_HOME_PATH);
+        } else {
+            editor.putString(KEY_HOME_PATH, trimmed);
+        }
+        editor.commit();
+    }
+
+    static boolean hasAllFilesAccess() {
+        return Environment.isExternalStorageManager();
+    }
+
+    static boolean storageAccessible(Context context) {
+        return !isCustomHome(context) || hasAllFilesAccess();
+    }
+
+    static File home(Context context) {
+        String custom = customHome(context);
+        return custom != null ? new File(custom) : defaultHome(context);
+    }
+
+    /**
+     * Turns a Storage Access Framework tree URI from Android's external storage provider into a real filesystem path
+     * that the native engine can open with POSIX calls, or null if the URI is not a valid subfolder on device storage.
+     */
+    static File resolveSharedFolder(Uri tree, File primaryRoot, File storageRoot) {
+        if (tree == null || !"com.android.externalstorage.documents".equals(tree.getAuthority())) {
+            return null;
+        }
+        String docId;
+        try {
+            docId = DocumentsContract.getTreeDocumentId(tree);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return resolveDocumentId(docId, primaryRoot, storageRoot);
+    }
+
+    static File resolveDocumentId(String docId, File primaryRoot, File storageRoot) {
+        if (docId == null || docId.isEmpty()) {
+            return null;
+        }
+        int colon = docId.indexOf(':');
+        if (colon <= 0) {
+            return null;
+        }
+        String volume = docId.substring(0, colon);
+        String relative = docId.substring(colon + 1);
+        while (relative.endsWith("/")) {
+            relative = relative.substring(0, relative.length() - 1);
+        }
+        if (relative.isEmpty() || relative.startsWith("/") || !staysInside(relative)) {
+            return null;
+        }
+        if ("primary".equalsIgnoreCase(volume)) {
+            return new File(primaryRoot, relative);
+        }
+        if (volume.contains("/") || volume.contains("\\") || volume.contains("\0")
+            || volume.equals(".") || volume.equals("..")) {
+            return null;
+        }
+        File mount = new File(storageRoot, volume);
+        if (!mount.isDirectory()) {
+            return null;
+        }
+        return new File(mount, relative);
+    }
+
+    /** Extracts and unescapes the `fa_path = "..."` value from `fa_path.lua`, or null if absent. */
+    static String parseFaPath(String content) {
+        if (content == null) {
+            return null;
+        }
+        Matcher matcher = FA_PATH_LINE.matcher(content);
+        if (!matcher.find()) {
+            return null;
+        }
+        String raw = matcher.group(2);
+        StringBuilder out = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '\\' && i + 1 < raw.length()) {
+                out.append(raw.charAt(++i));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * Returns `content` with its `fa_path` line pointed at `actualFa` when it does not already match, or null when
+     * `alreadyMatches` is true or no `fa_path = "..."` line exists.
+     */
+    static String updatedFaPathContent(String content, File actualFa, boolean alreadyMatches) {
+        if (alreadyMatches || content == null) {
+            return null;
+        }
+        Matcher matcher = FA_PATH_LINE.matcher(content);
+        if (!matcher.find()) {
+            return null;
+        }
+        String replacement = matcher.group(1) + luaQuote(actualFa.getPath());
+        return matcher.replaceFirst(Matcher.quoteReplacement(replacement));
+    }
+
+    /** Updates `fa_path.lua` if it does not point at this home's `fa/` folder (for example after moving to a shared folder). */
+    static boolean repairFaPathIfNeeded(File home) {
+        File actualFa = new File(home, "fa");
+        File faPathFile = new File(new File(home, ".faforever"), "fa_path.lua");
+        if (!new File(actualFa, "gamedata").isDirectory() || !faPathFile.isFile()) {
+            return false;
+        }
+        try {
+            String content = readRawText(faPathFile);
+            String existing = parseFaPath(content);
+            boolean alreadyMatches = actualFa.getPath().equals(existing);
+            String updated = updatedFaPathContent(content, actualFa, alreadyMatches);
+            if (updated == null) {
+                return false;
+            }
+            writeText(faPathFile, updated);
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, "couldn't update " + faPathFile, e);
+            return false;
+        }
     }
 
     static File fa(Context context) {
@@ -150,6 +298,9 @@ final class GameFiles {
     }
 
     static boolean ready(Context context, Kind kind) {
+        if (!storageAccessible(context)) {
+            return false;
+        }
         if (whole(folder(context, kind)).exists()) {
             return false; // old and new files are mixed until the last one is in place (finish)
         }
@@ -179,6 +330,9 @@ final class GameFiles {
      * finished isn't ready, and the next import of it says why.
      */
     static synchronized void finishImports(Context context) {
+        if (!storageAccessible(context)) {
+            return;
+        }
         for (Kind kind : Kind.values()) {
             try {
                 finish(folder(context, kind));
@@ -186,6 +340,7 @@ final class GameFiles {
                 Log.w(TAG, "the import of " + kind + " can't be finished", e);
             }
         }
+        repairFaPathIfNeeded(home(context));
     }
 
     private static void finish(File folder) throws IOException {
@@ -237,8 +392,12 @@ final class GameFiles {
      * is kept), put into place when everything is in.
      */
     static Result copy(Context context, Uri tree, Progress progress, AtomicBoolean cancelled) {
+        if (!storageAccessible(context)) {
+            return Result.failed(context.getString(R.string.storage_permission_needed));
+        }
         ContentResolver resolver = context.getContentResolver();
         try {
+            makeFolder(home(context));
             Entry game = findGame(resolver, tree, new Entry(DocumentsContract.getTreeDocumentId(tree), "", true, 0));
             if (game == null) {
                 return Result.of(Result.Status.NOT_GAME_FOLDER);
@@ -289,10 +448,14 @@ final class GameFiles {
      * the game's folders put into place when everything is in.
      */
     static Result unpack(Context context, Uri archive, Progress progress, AtomicBoolean cancelled) {
+        if (!storageAccessible(context)) {
+            return Result.failed(context.getString(R.string.storage_permission_needed));
+        }
         try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(archive, "r")) {
             if (file == null) {
                 throw new IOException("can't open " + archive);
             }
+            makeFolder(home(context));
             long total = file.getStatSize(); // -1 for a file that isn't on the device
             File part = partFrom(context, "archive " + archive + " " + total);
             System.loadLibrary("scfa_import");
@@ -337,7 +500,11 @@ final class GameFiles {
      * short goes on from where it stopped), put into place when everything is in.
      */
     static Result receive(Context context, PcShare.Offer offer, Progress progress, AtomicBoolean cancelled) {
+        if (!storageAccessible(context)) {
+            return Result.failed(context.getString(R.string.storage_permission_needed));
+        }
         try {
+            makeFolder(home(context));
             List<PcShare.Shared> files = new ArrayList<>();
             boolean gamedata = false;
             for (PcShare.Shared file : offer.files) {
@@ -401,7 +568,11 @@ final class GameFiles {
      * is left out, and the result names it; the others come.
      */
     static Result receiveMods(Context context, PcShare.Offer offer, Progress progress, AtomicBoolean cancelled) {
+        if (!storageAccessible(context)) {
+            return Result.failed(context.getString(R.string.storage_permission_needed));
+        }
         try {
+            makeFolder(home(context));
             List<PcShare.Shared> list = new ArrayList<>();
             Map<String, List<PcShare.Shared>> mods = new TreeMap<>(); // each one's folder and its files
             long size = 0;
@@ -723,6 +894,17 @@ final class GameFiles {
     private static String readText(File file) throws IOException {
         try (InputStream in = new java.io.FileInputStream(file)) {
             return readAll(in);
+        }
+    }
+
+    private static String readRawText(File file) throws IOException {
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int read; (read = in.read(buffer)) > 0; ) {
+                out.write(buffer, 0, read);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
