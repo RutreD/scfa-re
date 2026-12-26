@@ -58,11 +58,173 @@ jobs:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
           restore-keys: deps-
+      - name: Install ccache (fork cache)
+        if: github.repository != 'Draiget/scfa-re'
+        run: |
+          set -euo pipefail
+          ccache_ver=$(awk '/^scfa_tool\(ALL ccache RELEASE /{print $4; exit}' cmake/settings/tools.cmake)
+          ccache_sha=$(awk '/^scfa_tool\(ALL ccache /{in_block=1} in_block && /SHA256 linux-x64/{print $3; exit} in_block && /\)$/{in_block=0}' cmake/settings/tools.cmake)
+          if [ -z "$ccache_ver" ] || [ -z "$ccache_sha" ]; then
+            echo "::error::Could not parse pinned ccache version/sha256 from cmake/settings/tools.cmake"
+            exit 1
+          fi
+          name="ccache-${ccache_ver}-linux-x86_64-musl-static"
+          tmp=$(mktemp -d)
+          curl -fsSL -o "$tmp/ccache.tar.xz" "https://github.com/ccache/ccache/releases/download/v${ccache_ver}/${name}.tar.xz"
+          echo "${ccache_sha}  $tmp/ccache.tar.xz" | sha256sum -c -
+          tar -xJf "$tmp/ccache.tar.xz" -C "$tmp" "${name}/ccache"
+          sudo install -m 0755 "$tmp/${name}/ccache" /usr/local/bin/ccache
+          rm -rf "$tmp"
+          ccache --version | head -n 1
+          {
+            echo "SCFA_CACHE_DIR=$HOME/.cache/scfa-re-build"
+            echo "CCACHE_DIR=$HOME/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+            echo "CCACHE_COMPRESSLEVEL=6"
+          } >> "$GITHUB_ENV"
+      - id: scfa-cache
+        if: github.repository != 'Draiget/scfa-re'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/scfa-re-build
+          key: android-scfa-cache-${{ hashFiles('cmake/settings/tools.cmake', 'cmake/ScfaPosixClient.cmake', 'cmake/ScfaUiTextures.cmake', 'tools/ui-textures/**', 'tools/ui-vec/**') }}
+          restore-keys: android-scfa-cache-
+      - id: prebuilt-deps
+        if: github.repository != 'Draiget/scfa-re'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/android-prebuilt
+          key: android-prebuilt-deps-v2-${{ hashFiles('cmake/settings/tools.cmake', 'cmake/ScfaPosixClient.cmake', 'cmake/deps/ffmpeg/**', 'cmake/toolchains/android-*.cmake') }}
+      - id: ccache
+        if: github.repository != 'Draiget/scfa-re'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: android-ccache-${{ hashFiles('cmake/settings/tools.cmake') }}-${{ github.run_id }}
+          restore-keys: |
+            android-ccache-${{ hashFiles('cmake/settings/tools.cmake') }}-
+            android-ccache-
+      - id: thinlto
+        if: github.repository != 'Draiget/scfa-re'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/android-thinlto
+          key: android-thinlto-${{ hashFiles('cmake/settings/tools.cmake') }}-${{ github.run_id }}
+          restore-keys: |
+            android-thinlto-${{ hashFiles('cmake/settings/tools.cmake') }}-
+            android-thinlto-
+      - name: Prepare fork build caches
+        if: github.repository != 'Draiget/scfa-re'
+        run: |
+          mkdir -p "$HOME/.cache/scfa-re-build/built" "$HOME/.cache/ccache" "$HOME/.cache/android-thinlto"
+          if compgen -G "$HOME/.cache/android-thinlto/thinlto-*" > /dev/null; then
+            rm -rf "$HOME/.cache/scfa-re-build/built"/thinlto-*
+            mv "$HOME/.cache/android-thinlto"/thinlto-* "$HOME/.cache/scfa-re-build/built/"
+          fi
+          chmod go-w "$HOME" "$HOME/.cache"
+          chmod -R go-w "$HOME/.cache/scfa-re-build"
+          ccache -z
       # The app's interface (the remastered look, the Modern launcher's faces) is in scfa-ui.nx2: without its tools the
       # configure stops instead of making an APK without it.
-      - run: cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_UI_TEXTURES=ON
+      - name: Configure scfa_client
+        run: |
+          extra=()
+          if [ "${{ github.repository }}" != "Draiget/scfa-re" ]; then
+            extra+=(-DSCFA_COMPILER_CACHE=ON -DSCFA_LINKER_CACHE=ON)
+          fi
+          cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_UI_TEXTURES=ON "${extra[@]}"
+      - name: Restore prebuilt DXC and FFmpeg (fork cache)
+        if: github.repository != 'Draiget/scfa-re' && steps.prebuilt-deps.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          build="build/android-arm64-release"
+          cp -a "$HOME/.cache/android-prebuilt/." "$build/"
+          mkdir -p "$build/deps/dxc/host/bin" "$build/deps/dxc/build/lib"
+          touch "$build/deps/ffmpeg/files.txt" "$build/deps/ffmpeg/lost.txt"
+          touch_ep() {
+            local proj="$1"
+            shift
+            for step in mkdir download update patch configure; do
+              find "$build" -path "*/${proj}-stamp/*" -name "${proj}-${step}" -type f -exec touch {} +
+            done
+            find "$build" -path "*/${proj}-stamp/*" -name "${proj}-build" -type f -exec touch {} +
+            if [ "$#" -gt 0 ]; then
+              for out in "$@"; do
+                if [ -d "$out" ]; then
+                  find "$out" -type f -exec touch {} +
+                else
+                  touch "$out"
+                fi
+              done
+            fi
+            for step in install list done; do
+              find "$build" -path "*/${proj}-stamp/*" -name "${proj}-${step}" -type f -exec touch {} +
+            done
+            find "$build" -type f -name "${proj}-complete" -exec touch {} +
+          }
+          touch_ep scfa_dxc_tablegen \
+            "$build/deps/dxc/host/bin/llvm-tblgen" \
+            "$build/deps/dxc/host/bin/clang-tblgen"
+          touch_ep scfa_dxc_build \
+            "$build/deps/dxc/build/lib/libdxcompiler.so"
+          touch_ep scfa_ffmpeg_build \
+            "$build/deps/ffmpeg/lib" \
+            "$build/deps/ffmpeg/include"
+          ninja -C "$build" -t restat
+          cmake --build "$build" --target scfa_ffmpeg_build_lost_files
+          echo "=== ninja dry-run for prebuilt deps ==="
+          ninja -C "$build" -d explain -n scfa_dxc_build scfa_ffmpeg_build
       # libscfa_client.so, libdxcompiler.so, the scfa folder, scfa-lua.nx2 and scfa-ui.nx2: what the app packages.
       - run: cmake --build --preset android-arm64-release --target scfa_client
+      - name: Stage fork build caches
+        id: stage-caches
+        if: github.repository != 'Draiget/scfa-re'
+        run: |
+          set -euo pipefail
+          ccache -s
+          misses=$(ccache --print-stats | awk '$1 == "cache_miss" {m += $2} END {print m + 0}')
+          if [ "$misses" -gt 0 ] || [ -z "${{ steps.ccache.outputs.cache-matched-key }}" ]; then
+            save_ccache=true
+          else
+            save_ccache=false
+          fi
+          echo "save_ccache=$save_ccache" >> "$GITHUB_OUTPUT"
+          rm -rf "$HOME/.cache/android-thinlto"
+          mkdir -p "$HOME/.cache/android-thinlto"
+          if compgen -G "$HOME/.cache/scfa-re-build/built/thinlto-*" > /dev/null; then
+            mv "$HOME/.cache/scfa-re-build/built"/thinlto-* "$HOME/.cache/android-thinlto/"
+          fi
+          if compgen -G "$HOME/.cache/android-thinlto/thinlto-*" > /dev/null && \
+             { [ "$save_ccache" = "true" ] || [ -z "${{ steps.thinlto.outputs.cache-matched-key }}" ]; }; then
+            echo "save_thinlto=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_thinlto=false" >> "$GITHUB_OUTPUT"
+          fi
+          rm -rf "$HOME/.cache/scfa-re-build/locks" "$HOME/.cache/scfa-re-build/used-by"
+          if [ "${{ steps.prebuilt-deps.outputs.cache-hit }}" != "true" ]; then
+            stage="$HOME/.cache/android-prebuilt"
+            rm -rf "$stage"
+            mkdir -p "$stage"
+            (
+              cd build/android-arm64-release
+              cp -a --parents deps/dxc/build/lib/libdxcompiler.so "$stage/"
+              for p in deps/ffmpeg/include deps/ffmpeg/lib deps/ffmpeg/files.txt deps/ffmpeg/lost.txt; do
+                if [ -e "$p" ]; then
+                  cp -a --parents "$p" "$stage/"
+                fi
+              done
+              find . -type f \( \
+                -path '*/scfa_dxc_*-stamp/*' -o \
+                -path '*/scfa_ffmpeg_build-stamp/*' -o \
+                -name 'scfa_dxc_*-complete' -o \
+                -name 'scfa_ffmpeg_build-complete' \
+              \) -exec cp -a --parents {} "$stage/" \;
+              awk -F'\t' 'NR == 1 || ($4 ~ /(^|\/)(scfa_dxc_|scfa_ffmpeg_build|deps\/dxc\/|deps\/ffmpeg\/)/ && $4 !~ /lost_files/)' .ninja_log > "$stage/.ninja_log"
+              wc -l "$stage/.ninja_log"
+            )
+          fi
+          du -sh "$HOME/.cache/scfa-re-build" "$HOME/.cache/ccache" "$HOME/.cache/android-thinlto" "$HOME/.cache/android-prebuilt" 2>/dev/null || true
       # Gradle's downloads (the wrapper's Gradle, the plugins and libraries): without them every run asks Maven Central
       # for all of them, which answers 429 Too Many Requests often enough to fail the job. Master pushes save them.
       # Gradle itself has an entry of its own, and never one of another gradle-wrapper.properties: the wrapper compares the
@@ -137,6 +299,36 @@ jobs:
           key: android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
       - if: steps.gradle-cache.outputs.cache-hit != 'true'
         uses: $/.github/actions/save-cache
+        with:
+          path: ~/.gradle/caches
+          key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.scfa-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/scfa-re-build
+          key: android-scfa-cache-${{ hashFiles('cmake/settings/tools.cmake', 'cmake/ScfaPosixClient.cmake', 'cmake/ScfaUiTextures.cmake', 'tools/ui-textures/**', 'tools/ui-vec/**') }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.prebuilt-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/android-prebuilt
+          key: android-prebuilt-deps-v2-${{ hashFiles('cmake/settings/tools.cmake', 'cmake/ScfaPosixClient.cmake', 'cmake/deps/ffmpeg/**', 'cmake/toolchains/android-*.cmake') }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.stage-caches.outputs.save_ccache == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: android-ccache-${{ hashFiles('cmake/settings/tools.cmake') }}-${{ github.run_id }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.stage-caches.outputs.save_thinlto == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/android-thinlto
+          key: android-thinlto-${{ hashFiles('cmake/settings/tools.cmake') }}-${{ github.run_id }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.gradle-itself.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/wrapper/dists
+          key: android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches
           key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
