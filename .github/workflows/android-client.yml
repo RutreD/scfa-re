@@ -26,6 +26,12 @@ on:
   pull_request:
     paths: *paths
   workflow_dispatch:
+    inputs:
+      rebuild_native:
+        description: "Ignore android-native-out cache and rebuild C++ (warms ccache)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +45,9 @@ cache-mode: read
 jobs:
   build:
     cache-mode: write
+    permissions:
+      contents: read
+      actions: write
     if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
     timeout-minutes: 120
@@ -49,11 +58,53 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           filter: tree:0
+      - name: Read release tag (fork cache)
+        id: build-tag
+        if: github.repository != 'Draiget/scfa-re'
+        run: |
+          tag=$(git describe --tags --abbrev=0 --match='[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9]*' --exclude='*.*.*.*' 2>/dev/null || echo none)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release base tag: $tag"
+          prebuilt_key=$(
+            {
+              awk '
+                /^scfa_(tool|library)\((ANDROID (ndk|oldest-bionic)|ffmpeg|dxc|dxc-spirv-headers|dxc-spirv-tools|dxc-directx-headers) / { on=1 }
+                on { print }
+                on && /\)$/ { on=0 }
+              ' cmake/settings/tools.cmake
+              find cmake/ScfaPosixClient.cmake cmake/deps/ffmpeg cmake/toolchains -type f \( -name '*.cmake' -o -path 'cmake/deps/ffmpeg/*' \) | LC_ALL=C sort | while read -r f; do
+                printf '=== %s ===\n' "$f"
+                cat "$f"
+              done
+            } | sha256sum | awk '{print $1}'
+          )
+          echo "prebuilt_key=$prebuilt_key" >> "$GITHUB_OUTPUT"
+          echo "Prebuilt deps key: $prebuilt_key"
       - id: needs
         uses: $/.github/actions/android-build
         with:
           more: ccache
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: native-out
+        if: github.repository != 'Draiget/scfa-re' && inputs.rebuild_native != true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/android-arm64-release/CMakeCache.txt
+            build/android-arm64-release/libscfa_client.so
+            build/android-arm64-release/libdxcompiler.so
+            build/android-arm64-release/libscfa_import.so
+            build/android-arm64-release/scfa-lua.nx2
+            build/android-arm64-release/scfa-ui.nx2
+            build/android-arm64-release/licenses
+            dependencies/SDL3/android-project
+          key: android-native-out-${{ steps.build-tag.outputs.tag }}-${{ hashFiles('src/**', 'cmake/**', 'data/fa-lua/**', 'data/scfa/modules/lua/ui/launcher/icons.lua', 'tools/fa-lua/**', 'tools/ui-textures/**', 'tools/ui-vec/**', 'docs/images/logo.png', 'docs/reference/SWITCHES.md', 'CMakeLists.txt', 'CMakePresets.json', '.gitmodules') }}
+      - name: Stage fresh data/scfa (fork cache)
+        if: github.repository != 'Draiget/scfa-re' && steps.native-out.outputs.cache-hit == 'true'
+        run: |
+          rm -rf build/android-arm64-release/scfa
+          cp -a data/scfa build/android-arm64-release/scfa
+      - if: steps.native-out.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
@@ -67,16 +118,17 @@ jobs:
             const { reaches } = require('./.github/scripts/shipped-form.js');
             await reaches({ github, context, core });
       - id: scfa-cache
+        if: steps.native-out.outputs.cache-hit != 'true'
         uses: $/.github/actions/android-build-cache
         with:
           ndk: ${{ steps.needs.outputs.android-ndk }}
           shipped: ${{ steps.form.outputs.shipped }}
-      - if: steps.form.outputs.shipped == 'true'
+      - if: steps.native-out.outputs.cache-hit != 'true' && steps.form.outputs.shipped == 'true'
         uses: $/.github/actions/compiled-code
         with:
           job: android
       - name: Configure (shipped)
-        if: steps.form.outputs.shipped == 'true'
+        if: steps.native-out.outputs.cache-hit != 'true' && steps.form.outputs.shipped == 'true'
         shell: bash
         env:
           SCFA_LINKER_CACHE_SIZE: 700m # about 235 MB in GitHub's cache, within its row in cmake/settings/cache.cmake
@@ -84,23 +136,25 @@ jobs:
           mkdir -p build/android-arm64-release/red
           cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_COMPILER_CACHE=ON -DSCFA_LINKER_CACHE=ON |& tee build/android-arm64-release/red/configure.txt
       - name: Configure (plain)
-        if: steps.form.outputs.shipped == 'false'
+        if: steps.native-out.outputs.cache-hit != 'true' && steps.form.outputs.shipped == 'false'
         shell: bash
         run: |
           mkdir -p build/android-arm64-release/red
           cmake --preset android-arm64-release-plain -B build/android-arm64-release -DSCFA_POSIX_CLIENT=ON |& tee build/android-arm64-release/red/configure.txt # the folder that the next steps read
       # libscfa_client.so, libdxcompiler.so, the scfa folder, scfa-lua.nx2 and scfa-ui.nx2: what the app packages.
       - name: Build
-        shell: bash # stops at a command that fails before a pipe, too
+        if: steps.native-out.outputs.cache-hit != 'true'
+        shell: bash
         run: |
           mkdir -p build/android-arm64-release/red
           cmake --build --preset android-arm64-release --target scfa_client |& tee build/android-arm64-release/red/build.txt
-      - uses: $/.github/actions/keep-android-build-cache
+      - if: steps.native-out.outputs.cache-hit != 'true'
+        uses: $/.github/actions/keep-android-build-cache
         with:
           ndk: ${{ steps.needs.outputs.android-ndk }}
           shipped: ${{ steps.form.outputs.shipped }}
           scfa-matched: ${{ steps.scfa-cache.outputs.scfa-matched }}
-      - if: steps.form.outputs.shipped == 'true'
+      - if: steps.native-out.outputs.cache-hit != 'true' && steps.form.outputs.shipped == 'true'
         uses: $/.github/actions/keep-compiled-code
         with:
           job: android
@@ -143,12 +197,16 @@ jobs:
           SCFA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCFA_ANDROID_KEYSTORE_PASSWORD }}
           SCFA_ANDROID_KEY_PASSWORD: ${{ secrets.SCFA_ANDROID_KEY_PASSWORD }}
           FORK_SIGNED: ${{ steps.sign.outputs.signed }}
+          FORK_BUILD_TAG: ${{ steps.build-tag.outputs.tag }}
         run: |
           extra=()
           if [ "$FORK_SIGNED" = "true" ]; then
             extra+=(-PscfaAppIdSuffix=.fork "-PscfaAppLabel=Forged Alliance (Fork)" "-PscfaVersionCode=$((100000 + ${{ github.run_number }}))")
+            if [ -n "$FORK_BUILD_TAG" ] && [ "$FORK_BUILD_TAG" != "none" ]; then
+              extra+=("-PscfaVersion=${FORK_BUILD_TAG}-${GITHUB_SHA:0:7}")
+            fi
           fi
-          { ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest || { sleep 60; ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest; }; } \
+          { mkdir -p ../build/android-arm64-release/red && ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest || { sleep 60; ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest; }; } \
             |& tee ../build/android-arm64-release/red/app.txt
       # The engine's own files are in the APK (gradle copies whatever the build folder has, so a missing one is silent).
       - name: The APK's engine files
@@ -191,12 +249,24 @@ jobs:
         with:
           path: ~/.gradle/caches
           key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
+      - if: github.repository != 'Draiget/scfa-re' && steps.native-out.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/android-arm64-release/CMakeCache.txt
+            build/android-arm64-release/libscfa_client.so
+            build/android-arm64-release/libdxcompiler.so
+            build/android-arm64-release/libscfa_import.so
+            build/android-arm64-release/scfa-lua.nx2
+            build/android-arm64-release/scfa-ui.nx2
+            build/android-arm64-release/licenses
+            dependencies/SDL3/android-project
+          key: android-native-out-${{ steps.build-tag.outputs.tag }}-${{ hashFiles('src/**', 'cmake/**', 'data/fa-lua/**', 'data/scfa/modules/lua/ui/launcher/icons.lua', 'tools/fa-lua/**', 'tools/ui-textures/**', 'tools/ui-vec/**', 'docs/images/logo.png', 'docs/reference/SWITCHES.md', 'CMakeLists.txt', 'CMakePresets.json', '.gitmodules') }}
       - if: steps.form.outputs.shipped == 'true' # the plain form has another size
         uses: $/.github/actions/client-size
         with:
           name: android-arm64
           files: android/app/build/outputs/apk/release/app-release.apk,build/android-arm64-release/libscfa_client.so
-      # Releases have the app. Whoever wants the one of a branch starts this workflow on it by hand.
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
