@@ -1645,12 +1645,18 @@ function Modal(root, width, height, opts)
     local cover = Theme.Rect(root, dim)
     LayoutHelpers.FillParent(cover, root)
     Theme.SizeFromEdges(cover)
-    -- Over the root's screen and every dialog that is open on it, as the game's options are when their Key bindings ask
-    -- for a key: at one depth the older dialog's controls would be drawn over the newer one and take its clicks.
+    -- Over the root's screen and every dialog that is open on it (or on a layer inside it, such as the hosted main
+    -- menu), as the game's options are when their Key bindings ask for a key: at one depth the older dialog's controls
+    -- would be drawn over the newer one and take its clicks.
     local level = 1
     for _, below in OpenCovers() do
-        if below.root == root then
-            level = math.max(level, below.level + 1)
+        local at = below.level and below.root
+        while at do
+            if at == root then
+                level = math.max(level, below.level + 1)
+                break
+            end
+            at = at.GetParent and at:GetParent()
         end
     end
     cover.level = level
